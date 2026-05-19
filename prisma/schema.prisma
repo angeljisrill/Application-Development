@@ -1,0 +1,155 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  FILL_IN_BLANK
+}
+
+model User {
+  id            String         @id @default(cuid())
+  name          String?
+  email         String         @unique
+  password      String
+  role          Role           @default(STUDENT)
+  image         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  
+  // Relations
+  courses       Course[]       @relation("InstructorCourses")
+  enrollments   Enrollment[]
+  submissions   Submission[]
+  securityLogs  SecurityLog[]
+  alerts        Alert[]        @relation("UserAlerts")
+}
+
+model Course {
+  id            String         @id @default(cuid())
+  title         String
+  description   String?
+  thumbnail     String?
+  instructorId  String
+  instructor    User           @relation("InstructorCourses", fields: [instructorId], references: [id])
+  modules       Module[]
+  enrollments   Enrollment[]
+  quizzes       Quiz[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model Module {
+  id          String   @id @default(cuid())
+  title       String
+  description String?  @db.Text
+  videoUrl    String?
+  pdfUrl      String?
+  courseId    String
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons     Lesson[]
+  order       Int      @default(0)
+}
+
+model Lesson {
+  id        String   @id @default(cuid())
+  title     String
+  content   String?  @db.Text
+  videoUrl  String?
+  pdfUrl    String?
+  moduleId  String
+  module    Module   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  order     Int      @default(0)
+}
+
+model Enrollment {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId  String
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  enrolledAt DateTime @default(now())
+
+  @@unique([userId, courseId])
+}
+
+model Quiz {
+  id          String       @id @default(cuid())
+  title       String
+  courseId    String
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  duration    Int?         // in minutes
+  questions   Question[]
+  submissions Submission[]
+  createdAt   DateTime     @default(now())
+}
+
+model Question {
+  id      String       @id @default(cuid())
+  text    String
+  type    QuestionType @default(MULTIPLE_CHOICE)
+  quizId  String
+  quiz    Quiz         @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  options Option[]
+}
+
+model Option {
+  id          String   @id @default(cuid())
+  text        String
+  isCorrect   Boolean  @default(false)
+  questionId  String
+  question    Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+}
+
+model Submission {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quizId            String
+  quiz              Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  score             Float
+  tabSwitches       Int      @default(0)
+  inactivitySeconds Int      @default(0)
+  riskScore         Float    @default(0)
+  submittedAt       DateTime @default(now())
+}
+
+model SecurityLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id])
+  action     String   // e.g., "LOGIN_SUCCESS", "FAILED_LOGIN", "TAB_SWITCH"
+  ipAddress  String?
+  userAgent  String?
+  riskScore  Float    @default(0)
+  details    String?  @db.Text
+  timestamp  DateTime @default(now())
+}
+
+model Alert {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation("UserAlerts", fields: [userId], references: [id])
+  type      String   // e.g., "SUSPICIOUS_LOGIN", "CHEATING_ATTEMPT"
+  message   String
+  severity  Severity @default(LOW)
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
